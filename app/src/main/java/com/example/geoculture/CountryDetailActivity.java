@@ -9,6 +9,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import java.util.List;
 
@@ -65,7 +66,7 @@ public class CountryDetailActivity extends AppCompatActivity {
             
             if (lesson.isCompleted) {
                 lessonXp.setText("✓ Completed");
-                lessonXp.setTextColor(getResources().getColor(R.color.success));
+                lessonXp.setTextColor(ContextCompat.getColor(this, R.color.success));
                 lockOverlay.setVisibility(View.GONE);
                 lockIcon.setVisibility(View.GONE);
             } else if (lesson.isUnlocked) {
@@ -74,7 +75,7 @@ public class CountryDetailActivity extends AppCompatActivity {
                 lockIcon.setVisibility(View.GONE);
             } else {
                 lessonXp.setText("Locked");
-                lessonXp.setTextColor(getResources().getColor(R.color.locked));
+                lessonXp.setTextColor(ContextCompat.getColor(this, R.color.locked));
                 lockOverlay.setVisibility(View.VISIBLE);
                 lockIcon.setVisibility(View.VISIBLE);
             }
@@ -105,17 +106,17 @@ public class CountryDetailActivity extends AppCompatActivity {
 
         if (quizPassed) {
             quizStatus.setText("Passed");
-            quizStatus.setTextColor(getResources().getColor(R.color.success));
+            quizStatus.setTextColor(ContextCompat.getColor(this, R.color.success));
             quizCard.setAlpha(1f);
             quizCard.setOnClickListener(v -> Toast.makeText(this, "Quiz already passed", Toast.LENGTH_SHORT).show());
         } else if (allLessonsDone) {
             quizStatus.setText("Ready");
-            quizStatus.setTextColor(getResources().getColor(R.color.accent));
+            quizStatus.setTextColor(ContextCompat.getColor(this, R.color.accent));
             quizCard.setAlpha(1f);
             quizCard.setOnClickListener(v -> openQuiz());
         } else {
             quizStatus.setText("Complete all lessons to unlock");
-            quizStatus.setTextColor(getResources().getColor(R.color.locked));
+            quizStatus.setTextColor(ContextCompat.getColor(this, R.color.locked));
             quizCard.setAlpha(0.6f);
             quizCard.setOnClickListener(v -> Toast.makeText(this, "Finish lessons first", Toast.LENGTH_SHORT).show());
         }

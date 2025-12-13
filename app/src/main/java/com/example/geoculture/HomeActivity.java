@@ -11,6 +11,7 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.cardview.widget.CardView;
+import androidx.core.content.ContextCompat;
 
 import java.util.List;
 
@@ -72,9 +73,9 @@ public class HomeActivity extends AppCompatActivity {
             
             if (country.isUnlocked) {
                 countryStatus.setText("Unlocked");
-                countryStatus.setTextColor(getResources().getColor(R.color.unlocked));
+                countryStatus.setTextColor(ContextCompat.getColor(this, R.color.unlocked));
                 lockOverlay.setVisibility(View.GONE);
-                countryCard.setCardBackgroundColor(getResources().getColor(R.color.surface));
+                countryCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
                 
                 countryCard.setOnClickListener(v -> {
                     Intent intent = new Intent(HomeActivity.this, CountryDetailActivity.class);
@@ -84,9 +85,9 @@ public class HomeActivity extends AppCompatActivity {
                 });
             } else {
                 countryStatus.setText("Locked");
-                countryStatus.setTextColor(getResources().getColor(R.color.locked));
+                countryStatus.setTextColor(ContextCompat.getColor(this, R.color.locked));
                 lockOverlay.setVisibility(View.VISIBLE);
-                countryCard.setCardBackgroundColor(getResources().getColor(R.color.background));
+                countryCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.background));
                 
                 countryCard.setOnClickListener(v -> {
                     Toast.makeText(this, getString(R.string.locked_country), Toast.LENGTH_SHORT).show();
@@ -99,7 +100,7 @@ public class HomeActivity extends AppCompatActivity {
         // Footer message to hint at upcoming regions
         TextView footer = new TextView(this);
         footer.setText("More regions and countries coming soon!");
-        footer.setTextColor(getResources().getColor(R.color.text_secondary));
+        footer.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         footer.setTextSize(14);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, 24, 0, 24);

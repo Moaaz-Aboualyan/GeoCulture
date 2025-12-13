@@ -5,7 +5,19 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -15,6 +27,7 @@ import java.util.Locale;
 public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "geoculture.db";
     private static final int DATABASE_VERSION = 2;
+    private final Context appContext;
 
     // User Preferences Table
     private static final String TABLE_USER_PREFS = "user_preferences";
@@ -88,6 +101,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
+        this.appContext = context.getApplicationContext();
     }
 
     @Override
@@ -691,6 +705,290 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         cursor.close();
         db.close();
         return passed;
+    }
+
+    // Backup and restore
+    public String exportProgressToFile() {
+        SQLiteDatabase db = getReadableDatabase();
+        try {
+            JSONObject root = new JSONObject();
+            root.put("prefs", snapshotPreferences(db));
+            root.put("stats", snapshotStats(db));
+            root.put("countries", snapshotUserProgress(db));
+            root.put("lessons", snapshotLessonProgress(db));
+            root.put("quizzes", snapshotQuizResults(db));
+
+            byte[] data = root.toString(2).getBytes(StandardCharsets.UTF_8);
+            String filename = "progress_backup.json";
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+                values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+
+                Uri uri = appContext.getContentResolver()
+                        .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    db.close();
+                    return null;
+                }
+                try (OutputStream os = appContext.getContentResolver().openOutputStream(uri)) {
+                    if (os == null) {
+                        db.close();
+                        return null;
+                    }
+                    os.write(data);
+                    os.flush();
+                }
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                appContext.getContentResolver().update(uri, values, null, null);
+                db.close();
+                return Environment.DIRECTORY_DOWNLOADS + "/" + filename;
+            } else {
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists()) {
+                    dir.mkdirs();
+                }
+                File out = new File(dir, filename);
+                writeFile(out, new String(data, StandardCharsets.UTF_8));
+                db.close();
+                return out.getAbsolutePath();
+            }
+        } catch (Exception e) {
+            db.close();
+            return null;
+        }
+    }
+
+    public boolean importProgressFromFile() {
+        File in = new File(appContext.getFilesDir(), "progress_backup.json");
+        if (!in.exists()) return false;
+
+        try {
+            String json = readFile(in);
+            return importProgressFromJson(json);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean importProgressFromJson(String json) {
+        if (json == null || json.isEmpty()) return false;
+        try {
+            JSONObject root = new JSONObject(json);
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                clearProgressInternal(db, true);
+
+                JSONObject stats = root.optJSONObject("stats");
+                if (stats != null) applyStats(db, stats);
+
+                JSONArray prefs = root.optJSONArray("prefs");
+                if (prefs != null) applyPreferences(db, prefs);
+
+                JSONArray countries = root.optJSONArray("countries");
+                if (countries != null) applyUserProgress(db, countries);
+
+                JSONArray lessons = root.optJSONArray("lessons");
+                if (lessons != null) applyLessonProgress(db, lessons);
+
+                JSONArray quizzes = root.optJSONArray("quizzes");
+                if (quizzes != null) applyQuizResults(db, quizzes);
+
+                ensureMalaysiaUnlocked(db);
+
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+                db.close();
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public void clearAllProgress() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            clearProgressInternal(db, false);
+            ensureMalaysiaUnlocked(db);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+            db.close();
+        }
+    }
+
+    private void clearProgressInternal(SQLiteDatabase db, boolean clearPreferences) {
+        db.delete(TABLE_USER_PROGRESS, null, null);
+        db.delete(TABLE_LESSON_PROGRESS, null, null);
+        db.delete(TABLE_QUIZ_RESULTS, null, null);
+
+        ContentValues stats = new ContentValues();
+        stats.put(COL_TOTAL_XP, 0);
+        stats.put(COL_CURRENT_STREAK, 0);
+        stats.put(COL_LONGEST_STREAK, 0);
+        stats.putNull(COL_LAST_LOGIN);
+        db.update(TABLE_USER_STATS, stats, COL_USER_ID + "=?", new String[]{"1"});
+
+        if (clearPreferences) {
+            db.delete(TABLE_USER_PREFS, null, null);
+        }
+    }
+
+    private JSONArray snapshotPreferences(SQLiteDatabase db) throws Exception {
+        JSONArray arr = new JSONArray();
+        Cursor cursor = db.query(TABLE_USER_PREFS, null, null, null, null, null, null);
+        while (cursor.moveToNext()) {
+            JSONObject obj = new JSONObject();
+            obj.put("key", cursor.getString(cursor.getColumnIndexOrThrow(COL_PREF_KEY)));
+            obj.put("value", cursor.getString(cursor.getColumnIndexOrThrow(COL_PREF_VALUE)));
+            arr.put(obj);
+        }
+        cursor.close();
+        return arr;
+    }
+
+    private JSONObject snapshotStats(SQLiteDatabase db) throws Exception {
+        JSONObject obj = new JSONObject();
+        Cursor cursor = db.query(TABLE_USER_STATS, null, COL_USER_ID + "=?", new String[]{"1"}, null, null, null);
+        if (cursor.moveToFirst()) {
+            obj.put("total_xp", cursor.getInt(cursor.getColumnIndexOrThrow(COL_TOTAL_XP)));
+            obj.put("current_streak", cursor.getInt(cursor.getColumnIndexOrThrow(COL_CURRENT_STREAK)));
+            obj.put("longest_streak", cursor.getInt(cursor.getColumnIndexOrThrow(COL_LONGEST_STREAK)));
+            obj.put("last_login", cursor.getString(cursor.getColumnIndexOrThrow(COL_LAST_LOGIN)));
+        }
+        cursor.close();
+        return obj;
+    }
+
+    private JSONArray snapshotUserProgress(SQLiteDatabase db) throws Exception {
+        JSONArray arr = new JSONArray();
+        Cursor cursor = db.query(TABLE_USER_PROGRESS, null, COL_USER_ID + "=?", new String[]{"1"}, null, null, null);
+        while (cursor.moveToNext()) {
+            JSONObject obj = new JSONObject();
+            obj.put("country_id", cursor.getInt(cursor.getColumnIndexOrThrow(COL_COUNTRY_ID)));
+            obj.put("lessons_completed", cursor.getInt(cursor.getColumnIndexOrThrow(COL_LESSONS_COMPLETED)));
+            obj.put("quizzes_completed", cursor.getInt(cursor.getColumnIndexOrThrow(COL_QUIZZES_COMPLETED)));
+            obj.put("is_unlocked", cursor.getInt(cursor.getColumnIndexOrThrow(COL_IS_UNLOCKED)));
+            arr.put(obj);
+        }
+        cursor.close();
+        return arr;
+    }
+
+    private JSONArray snapshotLessonProgress(SQLiteDatabase db) throws Exception {
+        JSONArray arr = new JSONArray();
+        Cursor cursor = db.query(TABLE_LESSON_PROGRESS, null, COL_LP_USER_ID + "=?", new String[]{"1"}, null, null, null);
+        while (cursor.moveToNext()) {
+            JSONObject obj = new JSONObject();
+            obj.put("lesson_id", cursor.getInt(cursor.getColumnIndexOrThrow(COL_LP_LESSON_ID)));
+            obj.put("completed", cursor.getInt(cursor.getColumnIndexOrThrow(COL_LP_COMPLETED)));
+            arr.put(obj);
+        }
+        cursor.close();
+        return arr;
+    }
+
+    private JSONArray snapshotQuizResults(SQLiteDatabase db) throws Exception {
+        JSONArray arr = new JSONArray();
+        Cursor cursor = db.query(TABLE_QUIZ_RESULTS, null, COL_QR_USER_ID + "=?", new String[]{"1"}, null, null, null);
+        while (cursor.moveToNext()) {
+            JSONObject obj = new JSONObject();
+            obj.put("country_id", cursor.getInt(cursor.getColumnIndexOrThrow(COL_QR_COUNTRY_ID)));
+            obj.put("score", cursor.getInt(cursor.getColumnIndexOrThrow(COL_QR_SCORE)));
+            obj.put("passed", cursor.getInt(cursor.getColumnIndexOrThrow(COL_QR_PASSED)));
+            arr.put(obj);
+        }
+        cursor.close();
+        return arr;
+    }
+
+    private void applyStats(SQLiteDatabase db, JSONObject stats) throws Exception {
+        ContentValues values = new ContentValues();
+        values.put(COL_TOTAL_XP, stats.optInt("total_xp", 0));
+        values.put(COL_CURRENT_STREAK, stats.optInt("current_streak", 0));
+        values.put(COL_LONGEST_STREAK, stats.optInt("longest_streak", 0));
+        if (stats.has("last_login") && !stats.isNull("last_login")) {
+            values.put(COL_LAST_LOGIN, stats.optString("last_login", null));
+        } else {
+            values.putNull(COL_LAST_LOGIN);
+        }
+        db.update(TABLE_USER_STATS, values, COL_USER_ID + "=?", new String[]{"1"});
+    }
+
+    private void applyPreferences(SQLiteDatabase db, JSONArray prefs) throws Exception {
+        for (int i = 0; i < prefs.length(); i++) {
+            JSONObject obj = prefs.getJSONObject(i);
+            ContentValues values = new ContentValues();
+            values.put(COL_PREF_KEY, obj.optString("key"));
+            values.put(COL_PREF_VALUE, obj.optString("value", null));
+            db.insertWithOnConflict(TABLE_USER_PREFS, null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        }
+    }
+
+    private void applyUserProgress(SQLiteDatabase db, JSONArray countries) throws Exception {
+        for (int i = 0; i < countries.length(); i++) {
+            JSONObject obj = countries.getJSONObject(i);
+            ContentValues values = new ContentValues();
+            values.put(COL_USER_ID, 1);
+            values.put(COL_COUNTRY_ID, obj.optInt("country_id"));
+            values.put(COL_LESSONS_COMPLETED, obj.optInt("lessons_completed", 0));
+            values.put(COL_QUIZZES_COMPLETED, obj.optInt("quizzes_completed", 0));
+            values.put(COL_IS_UNLOCKED, obj.optInt("is_unlocked", 0));
+            db.insertWithOnConflict(TABLE_USER_PROGRESS, null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        }
+    }
+
+    private void applyLessonProgress(SQLiteDatabase db, JSONArray lessons) throws Exception {
+        for (int i = 0; i < lessons.length(); i++) {
+            JSONObject obj = lessons.getJSONObject(i);
+            ContentValues values = new ContentValues();
+            values.put(COL_LP_USER_ID, 1);
+            values.put(COL_LP_LESSON_ID, obj.optInt("lesson_id"));
+            values.put(COL_LP_COMPLETED, obj.optInt("completed", 0));
+            db.insertWithOnConflict(TABLE_LESSON_PROGRESS, null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        }
+    }
+
+    private void applyQuizResults(SQLiteDatabase db, JSONArray quizzes) throws Exception {
+        for (int i = 0; i < quizzes.length(); i++) {
+            JSONObject obj = quizzes.getJSONObject(i);
+            ContentValues values = new ContentValues();
+            values.put(COL_QR_USER_ID, 1);
+            values.put(COL_QR_COUNTRY_ID, obj.optInt("country_id"));
+            values.put(COL_QR_SCORE, obj.optInt("score", 0));
+            values.put(COL_QR_PASSED, obj.optInt("passed", 0));
+            db.insertWithOnConflict(TABLE_QUIZ_RESULTS, null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        }
+    }
+
+    private void ensureMalaysiaUnlocked(SQLiteDatabase db) {
+        ContentValues progress = new ContentValues();
+        progress.put(COL_USER_ID, 1);
+        progress.put(COL_COUNTRY_ID, 1);
+        progress.put(COL_IS_UNLOCKED, 1);
+        db.insertWithOnConflict(TABLE_USER_PROGRESS, null, progress, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    private String readFile(File file) throws Exception {
+        try (FileInputStream fis = new FileInputStream(file)) {
+            byte[] buffer = new byte[(int) file.length()];
+            int read = fis.read(buffer);
+            if (read <= 0) return "";
+            return new String(buffer, 0, read, StandardCharsets.UTF_8);
+        }
+    }
+
+    private void writeFile(File file, String data) throws Exception {
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            fos.write(data.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     // Data Models

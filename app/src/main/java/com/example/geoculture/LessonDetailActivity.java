@@ -7,6 +7,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import java.util.List;
 
@@ -63,21 +64,21 @@ public class LessonDetailActivity extends AppCompatActivity {
             xpBadge.setText("Completed");
             xpBadge.setBackgroundResource(R.drawable.badge_success);
             status.setText("You finished this lesson.");
-            status.setTextColor(getResources().getColor(R.color.success));
+            status.setTextColor(ContextCompat.getColor(this, R.color.success));
             completeBtn.setEnabled(false);
             completeBtn.setText("Completed");
         } else if (lesson.isUnlocked) {
             xpBadge.setText("+" + lesson.xpReward + " XP");
             xpBadge.setBackgroundResource(R.drawable.badge_accent);
             status.setText("Earn XP by completing this lesson.");
-            status.setTextColor(getResources().getColor(R.color.text_secondary));
+            status.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             completeBtn.setEnabled(true);
             completeBtn.setText("Complete Lesson");
         } else {
             xpBadge.setText("Locked");
             xpBadge.setBackgroundResource(R.drawable.badge_locked);
             status.setText("Complete the previous lesson to unlock.");
-            status.setTextColor(getResources().getColor(R.color.locked));
+            status.setTextColor(ContextCompat.getColor(this, R.color.locked));
             completeBtn.setEnabled(false);
             completeBtn.setText("Locked");
         }
