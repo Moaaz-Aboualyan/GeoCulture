@@ -1,0 +1,49 @@
+<resources>
+    <string name="app_name">GeoCulture</string>
+    
+    <!-- Splash Screen -->
+    <string name="splash_tagline">Explore the World\'s Cultures</string>
+    
+    <!-- Language Selection -->
+    <string name="select_language">Select Your Language</string>
+    <string name="english">English</string>
+    <string name="spanish">Español</string>
+    <string name="french">Français</string>
+    <string name="chinese">中文</string>
+    <string name="coming_soon">Coming Soon</string>
+    <string name="continue_btn">Continue</string>
+    
+    <!-- Home Screen -->
+    <string name="world_path">World Path</string>
+    <string name="current_streak">Day Streak</string>
+    <string name="total_xp">Total XP</string>
+    <string name="locked_country">Complete previous lessons to unlock</string>
+    
+    <!-- Culture of the Day -->
+    <string name="culture_of_the_day">Culture of the Day</string>
+    <string name="reading_time">3 min read</string>
+    
+    <!-- Profile -->
+    <string name="profile">Profile</string>
+    <string name="settings">Settings</string>
+    <string name="achievements">Achievements</string>
+    <string name="statistics">Statistics</string>
+    <string name="longest_streak">Longest Streak</string>
+    <string name="countries_completed">Countries Completed</string>
+    <string name="lessons_completed">Lessons Completed</string>
+    
+    <!-- Country Detail -->
+    <string name="lessons">Lessons</string>
+    <string name="quizzes">Quizzes</string>
+    <string name="start_lesson">Start Lesson</string>
+    <string name="take_quiz">Take Quiz</string>
+    <string name="lesson_complete">Lesson Complete!</string>
+    <string name="xp_earned">XP Earned</string>
+    <string name="next_lesson">Next Lesson</string>
+    <string name="back_to_map">Back to Map</string>
+    
+    <!-- General -->
+    <string name="loading">Loading…</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+</resources>
